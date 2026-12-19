@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>QueueBeat – Now playing + song requests</title>
+<link rel="icon" href="assets/logo.svg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--accent:#1ed760;--accent2:#7c5cff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:#fff;overflow:hidden}
+
+/* ---------- OVERLAY ---------- */
+#np{position:fixed;left:20px;bottom:20px;width:460px;height:120px;display:none;align-items:center;gap:16px;padding:14px;border-radius:22px;
+  background:rgba(14,14,20,.72);backdrop-filter:blur(14px);box-shadow:0 10px 40px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.08);
+  overflow:hidden;transform:translateY(160%);opacity:0;transition:transform .7s cubic-bezier(.2,.9,.25,1.2),opacity .5s}
+body.overlay #np{display:flex}
+#np.top{transform:translateY(-160%)}
+#np.show{transform:none;opacity:1}
+#np .bg{position:absolute;inset:-40px;background:center/cover;filter:blur(40px) saturate(1.6);opacity:.35;z-index:0}
+#np>*:not(.bg){position:relative;z-index:1}
+.cover{width:92px;height:92px;border-radius:14px;flex:none;background:#222 center/cover;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.cover.pop{animation:pop .6s}
+@keyframes pop{0%{transform:scale(.7) rotate(-8deg)}60%{transform:scale(1.08) rotate(2deg)}100%{transform:none}}
+.info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.label{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);transition:color .6s;white-space:nowrap;overflow:hidden}
+.eq{display:flex;gap:2px;align-items:flex-end;height:12px;flex:none}
+.eq i{width:3px;height:3px;background:var(--accent);border-radius:2px;animation:eq 1s infinite ease-in-out;transition:background .6s}
+.eq i:nth-child(2){animation-delay:-.4s}.eq i:nth-child(3){animation-delay:-.2s}.eq i:nth-child(4){animation-delay:-.7s}
+@keyframes eq{0%,100%{height:3px}50%{height:12px}}
+#np.paused .eq i{animation-play-state:paused}
+#np.paused .lbltxt::after{content:" · pause"}
+.mask{overflow:hidden;white-space:nowrap}
+.mask span{display:inline-block}
+.mask.scroll{mask-image:linear-gradient(90deg,transparent,#000 4%,#000 90%,transparent)}
+.mask.scroll span{animation:marq var(--d,8s) ease-in-out infinite alternate}
+@keyframes marq{0%,20%{transform:translateX(0)}80%,100%{transform:translateX(var(--x))}}
+.title{font-size:20px;font-weight:800;line-height:1.2}
+.artist{font-size:14px;opacity:.75}
+.bar{height:4px;border-radius:4px;background:rgba(255,255,255,.15);margin-top:6px;overflow:hidden}
+.fill{height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.times{display:flex;justify-content:space-between;font-size:11px;opacity:.6;font-variant-numeric:tabular-nums}
+
+/* toast song request */
+#toast{position:fixed;left:20px;bottom:152px;max-width:460px;display:none;align-items:center;gap:10px;padding:9px 16px;border-radius:999px;
+  background:rgba(14,14,20,.82);backdrop-filter:blur(12px);box-shadow:0 6px 24px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.1);
+  font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transform:translateY(12px) scale(.95);transition:all .45s cubic-bezier(.2,.9,.25,1.2)}
+body.overlay #toast{display:flex}
+#toast.show{opacity:1;transform:none}
+#toast b{color:var(--accent)}
+
+/* ---------- SETUP ---------- */
+#setup{display:none}
+body.setup{background:#0d0d12;overflow:auto}
+body.setup #setup{display:block;max-width:660px;margin:40px auto;padding:28px;background:#16161f;border-radius:20px;box-shadow:0 0 0 1px #262633}
+#setup h1{font-size:26px;margin-bottom:6px}
+#setup h1{display:flex;align-items:center;gap:12px}
+#setup h1 img{width:44px;height:44px}
+#setup h1 b{background:linear-gradient(90deg,#22e07a,#a970ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#setup h2{font-size:19px;margin:26px 0 6px;padding-top:20px;border-top:1px solid #262633}
+#setup h2 b{color:#a970ff}
+#setup p,#setup li,#setup label{line-height:1.55;color:#c9c9d6;font-size:15px}
+#setup ol{padding-left:22px;margin:14px 0;display:grid;gap:12px}
+#setup a{color:#1ed760}
+#setup code{background:#0d0d12;padding:2px 6px;border-radius:6px;color:#fff;word-break:break-all}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center}
+#setup input[type=text],#setup input[type=number]{flex:1;min-width:120px;background:#0d0d12;border:1px solid #2c2c3a;color:#fff;padding:10px 12px;border-radius:10px;font:inherit;font-size:14px}
+#setup select{background:#0d0d12;border:1px solid #2c2c3a;color:#fff;padding:8px;border-radius:10px;font:inherit}
+#setup button{background:#1ed760;color:#000;border:0;padding:10px 16px;border-radius:10px;cursor:pointer;font:inherit;font-weight:700}
+#setup button.tw{background:#a970ff;color:#fff}
+#setup button.ghost{background:#262633;color:#fff}
+.opts{display:grid;gap:8px;margin:12px 0}
+.err{background:#3a1620;color:#ff8fa3;padding:10px 12px;border-radius:10px;margin:12px 0;display:none}
+.warn{background:#3a3016;color:#ffd27a;padding:10px 12px;border-radius:10px;margin:12px 0}
+.ok{background:#16351f;color:#8ff0a8;padding:10px 12px;border-radius:10px;margin:12px 0}
+.small{font-size:13px!important;opacity:.7}
+</style>
+</head>
+<body>
+
+<!-- OVERLAY -->
+<div id="np">
+  <div class="bg"></div>
+  <div class="cover"></div>
+  <div class="info">
+    <div class="label"><span class="eq"><i></i><i></i><i></i><i></i></span><span class="lbltxt">En écoute</span></div>
+    <div class="mask title"><span id="title">—</span></div>
+    <div class="mask artist"><span id="artist">—</span></div>
+    <div class="bar"><div class="fill"></div></div>
+    <div class="times"><span id="t">0:00</span><span id="d">0:00</span></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<!-- SETUP -->
+<div id="setup"></div>
+
+<script>
+const SP_SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
+const TW_SCOPES = 'channel:manage:redemptions user:write:chat';
+const REDIRECT = location.origin + location.pathname;
+const q = new URLSearchParams(location.search);
+const h = new URLSearchParams(location.hash.slice(1));
+const store = {
+  get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
+  set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k) }catch(e){} },
+  json(k){ try{ return JSON.parse(localStorage.getItem(k)) }catch(e){ return null } },
+  put(k,o){ try{ localStorage.setItem(k, JSON.stringify(o)) }catch(e){} }
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function rand(n){
+  const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(n)), x => a[x % a.length]).join('');
+}
+
+/* ================= SPOTIFY ================= */
+async function challenge(v){
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
+  return btoa(String.fromCharCode(...new Uint8Array(d))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+async function spLogin(cid){
+  const ver = rand(64);
+  store.set('np_ver', ver); store.set('np_cid', cid);
+  const p = new URLSearchParams({client_id:cid, response_type:'code', redirect_uri:REDIRECT,
+    code_challenge_method:'S256', code_challenge:await challenge(ver), scope:SP_SCOPES});
+  location.href = 'https://accounts.spotify.com/authorize?' + p;
+}
+async function spToken(body){
+  const r = await fetch('https://accounts.spotify.com/api/token', {method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams(body)});
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(j.error_description || j.error || ('HTTP ' + r.status));
+  return j;
+}
+
+/* ================= TWITCH ================= */
+function twLogin(tcid){
+  const st = 'tw' + rand(16);
+  store.set('np_tstate', st); store.set('np_tcid', tcid);
+  const p = new URLSearchParams({client_id:tcid, response_type:'token', redirect_uri:REDIRECT, scope:TW_SCOPES, state:st, force_verify:'true'});
+  location.href = 'https://id.twitch.tv/oauth2/authorize?' + p;
+}
+async function twApi(tcid, tt, method, path, body){
+  const r = await fetch('https://api.twitch.tv/helix' + path, {method,
+    headers:{'Client-Id':tcid, 'Authorization':'Bearer ' + tt, 'Content-Type':'application/json'},
+    body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(j.message || ('HTTP ' + r.status));
+  return j;
+}
+async function twValidate(tt){
+  const r = await fetch('https://id.twitch.tv/oauth2/validate', {headers:{Authorization:'OAuth ' + tt}});
+  if(!r.ok) throw new Error('token Twitch invalide ou expiré');
+  return r.json();
+}
+
+/* ================= SETUP SCREENS ================= */
+window.copy = (id, b) => { const i = $('#'+id); i.select(); navigator.clipboard?.writeText(i.value); const t=b.textContent; b.textContent='Copié ✓'; setTimeout(()=>b.textContent=t,1500); };
+function showErr(err){ if(err){ $('#err').style.display='block'; $('#err').textContent = err; } }
+const ruRow = id => `<div class="row"><input type="text" readonly value="${esc(REDIRECT)}" id="${id}"><button class="ghost" onclick="copy('${id}',this)">Copier</button></div>`;
+
+function showSetup(err){
+  document.body.className = 'setup';
+  const secure = window.isSecureContext && location.protocol.startsWith('http');
+  const prev = store.json('np_setup');
+  $('#setup').innerHTML = `
+    <h1><img src="assets/logo.svg" alt="">Queue<b>Beat</b></h1>
+    <p>Affiche le son Spotify en cours sur ton live, avec les song requests par points de chaîne en option.</p>
+    ${secure ? '' : `<div class="warn">⚠️ Cette page doit être ouverte en <b>https</b> (ex. via GitHub Pages), pas en fichier local, sinon les connexions ne marchent pas.</div>`}
+    <div class="err" id="err"></div>
+    ${prev ? `<div class="ok">Une config existe déjà. <button class="ghost" onclick="showDone()">Reprendre là où j'en étais</button></div>` : ''}
+    <ol>
+      <li>Va sur <a href="https://developer.spotify.com/dashboard" target="_blank">developer.spotify.com/dashboard</a> → <b>Create app</b>. Nom au choix, coche <b>Web API</b>.</li>
+      <li>Dans <b>Redirect URIs</b>, colle exactement ça :${ruRow('ru')}</li>
+      <li>Ouvre les <b>Settings</b> de l'app, copie le <b>Client ID</b> et colle-le ici :
+        <div class="row"><input type="text" id="cid" placeholder="Client ID Spotify" value="${esc(store.get('np_cid')||'')}"><button onclick="(c=>c&&spLogin(c))($('#cid').value.trim())">Se connecter avec Spotify</button></div></li>
+    </ol>
+    <p class="small">Tu veux juste voir le design ? <a href="${esc(REDIRECT)}#demo=1" target="_blank">Ouvrir la démo</a></p>
+    <p class="small">Fait par <a href="https://github.com/RafaelMMIX" target="_blank">rafael_mmix</a> · Tes connexions restent dans ton navigateur, rien n'est envoyé ailleurs qu'à Spotify et Twitch.</p>`;
+  showErr(err);
+}
+
+function showDone(err){
+  const sp = store.json('np_setup');
+  if(!sp) return showSetup(err);
+  const tw = store.json('np_tw');
+  const o = store.json('np_opts') || {pos:'bl', hide:true, nox:false, max:10, chat:true};
+  document.body.className = 'setup';
+
+  let twHtml;
+  if(!tw){
+    twHtml = `
+      <p>Tes viewers dépensent des points de chaîne pour ajouter un son à ta file Spotify. Il faut être <b>affilié ou partenaire</b> Twitch et avoir <b>Spotify Premium</b>.</p>
+      <ol>
+        <li>Va sur <a href="https://dev.twitch.tv/console/apps" target="_blank">dev.twitch.tv/console/apps</a> → <b>Register Your Application</b> (la double authentification doit être activée sur ton compte).</li>
+        <li>OAuth Redirect URL :${ruRow('ru2')}Catégorie : <b>Other</b>, type de client : <b>Public</b>.</li>
+        <li>Copie le <b>Client ID</b> :
+          <div class="row"><input type="text" id="tcid" placeholder="Client ID Twitch" value="${esc(store.get('np_tcid')||'')}"><button class="tw" onclick="(c=>c&&twLogin(c))($('#tcid').value.trim())">Connecter Twitch</button></div></li>
+      </ol>`;
+  } else if(!tw.rid){
+    twHtml = `
+      <div class="ok">Connecté en tant que <b>${esc(tw.login)}</b>.</div>
+      <p>Crée la récompense (elle doit être créée ici pour que les points soient remboursés automatiquement si un son est introuvable) :</p>
+      <div class="row"><input type="text" id="rtitle" value="🎵 Song request" maxlength="45"><input type="number" id="rcost" value="500" min="1" style="max-width:120px"><span class="small">points</span></div>
+      <div class="row"><button class="tw" id="mk">Créer la récompense</button><button class="ghost" onclick="store.del('np_tw');showDone()">Déconnecter Twitch</button></div>`;
+  } else {
+    twHtml = `
+      <div class="ok">✅ Récompense <b>${esc(tw.rtitle)}</b> active sur la chaîne de <b>${esc(tw.login)}</b>.</div>
+      <div class="opts">
+        <label><input type="checkbox" id="nox" ${o.nox?'checked':''}> Refuser les sons explicites</label>
+        <label>Durée max d'un son <select id="max">${[0,5,7,10,15].map(m=>`<option value="${m}" ${o.max==m?'selected':''}>${m?m+' min':'illimitée'}</option>`).join('')}</select></label>
+        <label><input type="checkbox" id="chat" ${o.chat?'checked':''}> Répondre dans le chat (ajouté / remboursé)</label>
+      </div>
+      <button class="ghost" onclick="store.del('np_tw');showDone()">Déconnecter Twitch</button>`;
+  }
+
+  $('#setup').innerHTML = `
+    <h1><img src="assets/logo.svg" alt="">Spotify connecté ✅</h1>
+    <div class="err" id="err"></div>
+    <h2>🟣 Song requests <b>Twitch</b> <span class="small">(optionnel)</span></h2>
+    ${twHtml}
+    <h2>📺 Lien pour OBS</h2>
+    <div class="row" style="gap:16px">
+      <label>Position <select id="pos">${[['bl','Bas gauche'],['br','Bas droite'],['tl','Haut gauche'],['tr','Haut droite']].map(([v,l])=>`<option value="${v}" ${o.pos===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label><input type="checkbox" id="hide" ${o.hide?'checked':''}> Cacher quand c'est en pause</label>
+    </div>
+    <div class="row"><input type="text" readonly id="url"><button onclick="copy('url',this)">Copier</button></div>
+    <ol>
+      <li>Dans OBS : <b>Sources → + → Navigateur</b>.</li>
+      <li>Colle le lien dans <b>URL</b>, largeur <b>500</b>, hauteur <b>220</b>.</li>
+      <li>Lance un son sur Spotify : l'overlay glisse tout seul à l'écran.</li>
+    </ol>
+    <div class="warn">🔒 Ce lien contient tes connexions Spotify et Twitch : ne le montre jamais en live et ne le partage pas. Si tu changes une option ici, recopie le lien dans OBS.</div>
+    <p class="small"><a href="#" onclick="if(confirm('Tout effacer et recommencer ?')){['np_setup','np_tw','np_opts'].forEach(store.del);showSetup()}return false">Tout réinitialiser</a></p>`;
+  showErr(err);
+
+  const upd = () => {
+    const g = id => $('#'+id);
+    o.pos = g('pos').value; o.hide = g('hide').checked;
+    if(g('nox')){ o.nox = g('nox').checked; o.max = +g('max').value; o.chat = g('chat').checked; }
+    store.put('np_opts', o);
+    let u = REDIRECT + '#cid=' + encodeURIComponent(sp.cid) + '&rt=' + encodeURIComponent(sp.rt) + '&pos=' + o.pos + (o.hide ? '&hide=1' : '');
+    if(tw && tw.rid){
+      u += '&tcid=' + encodeURIComponent(tw.tcid) + '&tt=' + encodeURIComponent(tw.tt) + '&uid=' + tw.uid + '&rid=' + tw.rid
+        + (o.nox ? '&nox=1' : '') + '&max=' + o.max + (o.chat ? '&chat=1' : '');
+    }
+    g('url').value = u;
+  };
+  ['pos','hide','nox','max','chat'].forEach(id => { const e = $('#'+id); if(e) e.onchange = upd; });
+  upd();
+
+  const mk = $('#mk');
+  if(mk) mk.onclick = async () => {
+    mk.disabled = true; mk.textContent = 'Création…';
+    try{
+      const title = $('#rtitle').value.trim() || '🎵 Song request', cost = Math.max(1, +$('#rcost').value || 500);
+      const j = await twApi(tw.tcid, tw.tt, 'POST', '/channel_points/custom_rewards?broadcaster_id=' + tw.uid,
+        {title, cost, prompt:'Titre + artiste, ou un lien Spotify', is_user_input_required:true, background_color:'#1ED760'});
+      tw.rid = j.data[0].id; tw.rtitle = title; store.put('np_tw', tw);
+      showDone();
+    }catch(e){ showDone('Impossible de créer la récompense : ' + e.message); }
+  };
+}
+
+async function finishSpotify(){
+  const cid = store.get('np_cid'), ver = store.get('np_ver');
+  history.replaceState(null, '', REDIRECT);
+  if(q.get('error')) return showSetup('Connexion Spotify refusée : ' + q.get('error'));
+  try{
+    const j = await spToken({grant_type:'authorization_code', code:q.get('code'), redirect_uri:REDIRECT, client_id:cid, code_verifier:ver});
+    store.del('np_ver');
+    store.put('np_setup', {cid, rt:j.refresh_token});
+    showDone();
+  }catch(e){ showSetup('Erreur Spotify : ' + e.message); }
+}
+
+async function finishTwitch(){
+  const g = k => h.get(k) || q.get(k);
+  const tt = g('access_token'), st = g('state'), err = g('error_description') || g('error');
+  history.replaceState(null, '', REDIRECT);
+  if(err) return showDone('Connexion Twitch refusée : ' + err);
+  if(!tt || st !== store.get('np_tstate')) return showDone('Connexion Twitch échouée, réessaie.');
+  try{
+    const v = await twValidate(tt);
+    const old = store.json('np_tw');
+    const tw = {tcid:store.get('np_tcid'), tt, uid:v.user_id, login:v.login};
+    if(old && old.uid === v.user_id && old.tcid === tw.tcid && old.rid){ tw.rid = old.rid; tw.rtitle = old.rtitle; }
+    store.put('np_tw', tw);
+    showDone();
+  }catch(e){ showDone('Erreur Twitch : ' + e.message); }
+}
+
+/* ================= OVERLAY ================= */
+const el = $('#np'), cover = $('.cover'), bg = $('.bg'), fill = $('.fill'), toastEl = $('#toast');
+const POS = h.get('pos') || 'bl', HIDE = h.get('hide') === '1';
+let cur = null, prog = 0, dur = 0, stamp = 0, playing = false;
+const requested = {}; // uri -> pseudo
+
+function place(){
+  const top = POS[0] === 't', right = POS[1] === 'r';
+  for(const [e, off] of [[el, 20], [toastEl, 152]]){
+    e.style[top ? 'top' : 'bottom'] = off + 'px';
+    e.style[top ? 'bottom' : 'top'] = 'auto';
+    e.style[right ? 'right' : 'left'] = '20px';
+    e.style[right ? 'left' : 'right'] = 'auto';
+  }
+  if(top) el.classList.add('top');
+}
+function setText(id, txt){
+  const span = $('#'+id), box = span.parentElement;
+  span.textContent = txt; box.classList.remove('scroll');
+  requestAnimationFrame(() => {
+    const over = span.scrollWidth - box.clientWidth;
+    if(over > 2){ box.style.setProperty('--x', -(over+10)+'px'); box.style.setProperty('--d', Math.max(5, over/25)+'s'); box.classList.add('scroll'); }
+  });
+}
+const fmt = ms => { const s = Math.floor(ms/1000); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
+
+let toastQ = [], toasting = false;
+function toast(html){ toastQ.push(html); if(!toasting) nextToast(); }
+function nextToast(){
+  const t = toastQ.shift(); if(!t){ toasting = false; return; }
+  toasting = true; toastEl.innerHTML = t; toastEl.classList.add('show');
+  setTimeout(() => { toastEl.classList.remove('show'); setTimeout(nextToast, 500); }, 5500);
+}
+
+function accentFrom(url){
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    try{
+      const c = document.createElement('canvas'); c.width = c.height = 24;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, 24, 24);
+      const d = x.getImageData(0, 0, 24, 24).data;
+      let best = null, score = -1;
+      for(let i=0; i<d.length; i+=4){
+        const r=d[i]/255, g=d[i+1]/255, b=d[i+2]/255, mx=Math.max(r,g,b), mn=Math.min(r,g,b);
+        const s = mx ? (mx-mn)/mx : 0, sc = s*mx;
+        if(sc > score){ score = sc; best = [r,g,b,mx,mn]; }
+      }
+      if(!best || score < .12) return setAccent(145);
+      const [r,g,b,mx,mn] = best, dl = mx-mn;
+      const hue = mx===r ? ((g-b)/dl)%6 : mx===g ? (b-r)/dl+2 : (r-g)/dl+4;
+      setAccent((hue*60+360)%360);
+    }catch(e){ setAccent(145); }
+  };
+  img.onerror = () => setAccent(145);
+  img.src = url;
+}
+function setAccent(hue){
+  document.documentElement.style.setProperty('--accent', `hsl(${hue},80%,62%)`);
+  document.documentElement.style.setProperty('--accent2', `hsl(${(hue+45)%360},85%,68%)`);
+}
+
+function render(d){
+  const item = d && d.item;
+  if(!item){ el.classList.remove('show'); cur = null; return; }
+  playing = !!d.is_playing;
+  el.classList.toggle('paused', !playing);
+  el.classList.toggle('show', !(HIDE && !playing));
+  prog = d.progress_ms || 0; dur = item.duration_ms || 0; stamp = performance.now();
+  const id = item.uri || item.id || item.name;
+  if(id !== cur){
+    cur = id;
+    const imgs = (item.album && item.album.images) || item.images || (item.show && item.show.images) || [];
+    const who = item.artists ? item.artists.map(a => a.name).join(', ') : (item.show ? item.show.name : '');
+    setText('title', item.name); setText('artist', who);
+    $('.lbltxt').textContent = requested[item.uri] ? 'Demandé par ' + requested[item.uri] : 'En écoute';
+    if(imgs[0]){ cover.style.backgroundImage = bg.style.backgroundImage = `url("${imgs[0].url}")`; accentFrom(imgs[0].url); }
+    else if(d.demo){ cover.style.backgroundImage = bg.style.backgroundImage = 'linear-gradient(135deg,#ff4d8d,#7c5cff)'; setAccent(330); }
+    cover.classList.remove('pop'); void cover.offsetWidth; cover.classList.add('pop');
+  }
+}
+function tick(){
+  const p = Math.min(dur, prog + (playing ? performance.now() - stamp : 0));
+  fill.style.width = dur ? (p/dur*100) + '%' : '0';
+  $('#t').textContent = fmt(p); $('#d').textContent = fmt(dur);
+  requestAnimationFrame(tick);
+}
+
+/* --- Spotify côté overlay --- */
+const CID = h.get('cid'), rtKey = 'np_rt_' + CID;
+let access = null, exp = 0, delay = 3000;
+async function refresh(){
+  const list = [store.get(rtKey), h.get('rt')].filter((v,i,a) => v && a.indexOf(v) === i);
+  for(const rt of list){
+    try{
+      const j = await spToken({grant_type:'refresh_token', refresh_token:rt, client_id:CID});
+      access = j.access_token; exp = Date.now() + (j.expires_in - 60) * 1000;
+      if(j.refresh_token) store.set(rtKey, j.refresh_token);
+      return;
+    }catch(e){ console.warn('refresh échoué', e.message); }
+  }
+  throw new Error('Connexion Spotify expirée : refais la config.');
+}
+async function sp(method, path){
+  if(!access || Date.now() > exp) await refresh();
+  let r = await fetch('https://api.spotify.com/v1' + path, {method, headers:{Authorization:'Bearer ' + access}});
+  if(r.status === 401){ access = null; await refresh(); r = await fetch('https://api.spotify.com/v1' + path, {method, headers:{Authorization:'Bearer ' + access}}); }
+  return r;
+}
+async function poll(){
+  delay = 3000;
+  try{
+    const r = await sp('GET', '/me/player/currently-playing?additional_types=episode');
+    if(r.status === 429){ delay = ((+r.headers.get('Retry-After')) || 10) * 1000; }
+    else if(r.status === 204 || r.status === 202){ render(null); }
+    else if(r.ok){ render(await r.json()); }
+  }catch(e){ console.warn(e.message); delay = 10000; }
+  setTimeout(poll, delay);
+}
+
+/* --- Song requests --- */
+const TCID = h.get('tcid'), TT = h.get('tt'), UID = h.get('uid'), RID = h.get('rid');
+const NOX = h.get('nox') === '1', MAX = +(h.get('max') || 0), CHAT = h.get('chat') === '1';
+const tw = (m, p, b) => twApi(TCID, TT, m, p, b);
+
+async function findTrack(input){
+  const m = input.match(/track[\/:]([A-Za-z0-9]{22})/);
+  if(m){
+    const r = await sp('GET', '/tracks/' + m[1]);
+    return r.ok ? r.json() : null;
+  }
+  const r = await sp('GET', '/search?type=track&limit=1&market=from_token&q=' + encodeURIComponent(input));
+  if(!r.ok) return null;
+  const j = await r.json();
+  return (j.tracks && j.tracks.items[0]) || null;
+}
+async function chat(msg){
+  if(!CHAT) return;
+  try{ await tw('POST', '/chat/messages', {broadcaster_id:UID, sender_id:UID, message:msg.slice(0, 480)}); }
+  catch(e){ console.warn('chat', e.message); }
+}
+async function setStatus(ev, status){
+  try{ await tw('PATCH', `/channel_points/custom_rewards/redemptions?id=${ev.id}&broadcaster_id=${UID}&reward_id=${ev.reward.id}`, {status}); }
+  catch(e){ console.warn('status', e.message); }
+}
+async function onRedeem(ev){
+  const user = ev.user_name, input = (ev.user_input || '').trim();
+  try{
+    if(!input) throw new Error('aucun titre donné');
+    const track = await findTrack(input);
+    if(!track) throw new Error('son introuvable');
+    if(NOX && track.explicit) throw new Error('son explicite refusé');
+    if(MAX && track.duration_ms > MAX * 60000) throw new Error(`son de plus de ${MAX} min`);
+    const r = await sp('POST', '/me/player/queue?uri=' + encodeURIComponent(track.uri));
+    if(r.status === 404) throw new Error("Spotify n'est ouvert sur aucun appareil");
+    if(r.status === 403) throw new Error('Spotify Premium requis');
+    if(!r.ok) throw new Error('Spotify a refusé (' + r.status + ')');
+    requested[track.uri] = user;
+    const label = track.name + ' – ' + track.artists.map(a => a.name).join(', ');
+    await setStatus(ev, 'FULFILLED');
+    toast(`🎵 <b>${esc(user)}</b>&nbsp;a ajouté&nbsp;<span>${esc(label)}</span>`);
+    chat(`🎵 @${user} a ajouté « ${label} » à la file !`);
+  }catch(e){
+    await setStatus(ev, 'CANCELED');
+    chat(`❌ @${user} ta demande n'a pas marché (${e.message}), tes points sont remboursés.`);
+  }
+}
+
+let ws = null, kaSec = 15, kaT = null;
+const seen = new Set();
+function resetKA(){ clearTimeout(kaT); kaT = setTimeout(() => { if(ws) ws.close(); }, (kaSec + 10) * 1000); }
+function connectES(url = 'wss://eventsub.wss.twitch.tv/ws', resub = true){
+  const s = new WebSocket(url);
+  s.onmessage = async m => {
+    const d = JSON.parse(m.data), t = d.metadata.message_type;
+    resetKA();
+    if(t === 'session_welcome'){
+      kaSec = d.payload.session.keepalive_timeout_seconds || 15;
+      const old = ws; ws = s; if(old && old !== s) old.close();
+      if(resub){
+        try{
+          await tw('POST', '/eventsub/subscriptions', {type:'channel.channel_points_custom_reward_redemption.add', version:'1',
+            condition:{broadcaster_user_id:UID, reward_id:RID}, transport:{method:'websocket', session_id:d.payload.session.id}});
+          console.log('Song requests actives');
+        }catch(e){ toast('⚠️ Song requests : ' + esc(e.message)); }
+      }
+    }
+    else if(t === 'session_reconnect'){ connectES(d.payload.session.reconnect_url, false); }
+    else if(t === 'notification'){
+      if(seen.has(d.metadata.message_id)) return;
+      seen.add(d.metadata.message_id);
+      if(d.payload.event.reward.id === RID) onRedeem(d.payload.event);
+    }
+    else if(t === 'revocation'){ toast('⚠️ Twitch a coupé les song requests, refais la config.'); }
+  };
+  s.onclose = () => { if(s === ws){ ws = null; setTimeout(() => connectES(), 5000); } };
+}
+async function startRequests(){
+  try{ await twValidate(TT); }
+  catch(e){ toast('⚠️ Connexion Twitch expirée, refais la config Twitch.'); return; }
+  setInterval(() => twValidate(TT).catch(() => toast('⚠️ Connexion Twitch expirée.')), 3600000);
+  connectES();
+}
+
+/* ================= ROUTER ================= */
+const state = h.get('state') || q.get('state') || '';
+if(state.startsWith('tw')) finishTwitch();
+else if(q.get('code') || q.get('error')) finishSpotify();
+else if(h.get('demo')){
+  document.body.className = 'overlay'; place(); tick();
+  const demo = {demo:true, is_playing:true, progress_ms:42000, item:{uri:'demo', name:'Titre super long pour tester le défilement automatique', artists:[{name:'rafael_mmix'},{name:'Claude'}], duration_ms:198000}};
+  requested.demo = 'viewer42';
+  setTimeout(() => render(demo), 300);
+  setTimeout(() => toast('🎵 <b>viewer42</b>&nbsp;a ajouté&nbsp;<span>Un son – Un artiste</span>'), 1500);
+}
+else if(CID && h.get('rt')){
+  document.body.className = 'overlay'; place(); tick(); poll();
+  if(TCID && TT && UID && RID) startRequests();
+}
+else showSetup();
+</script>
+</body>
+</html>
