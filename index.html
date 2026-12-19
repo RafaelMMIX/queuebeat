@@ -74,6 +74,50 @@ body.setup #setup{display:block;max-width:660px;margin:40px auto;padding:28px;ba
 .warn{background:#3a3016;color:#ffd27a;padding:10px 12px;border-radius:10px;margin:12px 0}
 .ok{background:#16351f;color:#8ff0a8;padding:10px 12px;border-radius:10px;margin:12px 0}
 .small{font-size:13px!important;opacity:.7}
+
+/* ---------- TABLEAU DE BORD ---------- */
+body.dash #setup{max-width:900px}
+.tabs{display:flex;gap:6px;margin:18px 0 4px;padding:5px;background:#0d0d12;border-radius:14px;flex-wrap:wrap}
+.tabs button,.rng button{flex:1;background:transparent!important;color:#c9c9d6!important;padding:9px 12px!important;border-radius:10px!important;font-weight:600!important}
+.tabs button.on{background:#262633!important;color:#fff!important}
+.rng{display:flex;gap:4px;margin:14px 0;padding:4px;background:#0d0d12;border-radius:12px;flex-wrap:wrap}
+.rng button.on{background:linear-gradient(90deg,#22e07a,#a970ff)!important;color:#000!important}
+#setup h3{font-size:16px;margin:24px 0 10px}
+#setup h4{font-size:14px;margin:6px 0 8px;color:#c9c9d6}
+#setup .btn{display:inline-block;padding:10px 16px;border-radius:10px;font-weight:700;text-decoration:none;color:#fff}
+#setup .btn.discord{background:#5865f2}
+#setup .btn.ghost,#setup button.ghost{background:#262633;color:#fff}
+#setup button.sm{padding:7px 12px;font-size:13px}
+#setup button.danger{color:#ff8fa3}
+.empty{background:#0d0d12;border-radius:12px;padding:16px;color:#9a9aae;font-size:14px}
+.perks{margin:14px 0 18px 20px;display:grid;gap:6px;color:#c9c9d6}
+.who{display:flex;align-items:center;gap:10px;margin:16px 0 4px}
+.who img{width:36px;height:36px;border-radius:50%}
+.tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:#262633;color:#c9c9d6;white-space:nowrap}
+.tag.pro{background:linear-gradient(90deg,#22e07a,#a970ff);color:#000}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.card{background:#0d0d12;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.card span{font-size:12px;color:#9a9aae;text-transform:uppercase;letter-spacing:.06em}
+.card b{font-size:26px;background:linear-gradient(90deg,#22e07a,#a970ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.chart{width:100%;height:190px;display:block;background:#0d0d12;border-radius:14px;padding:12px 10px 4px}
+.chart text{fill:#7d7d92;font-size:12px}
+.chart rect:hover{opacity:.75}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:700px){.two{grid-template-columns:1fr}}
+.top{list-style:none;display:grid;gap:6px;counter-reset:n}
+.top li{display:flex;align-items:center;gap:10px;counter-increment:n}
+.top li::before{content:counter(n);width:18px;text-align:right;color:#7d7d92;font-size:13px;font-weight:700}
+.ti{width:40px;height:40px;border-radius:8px;flex:none;background:#262633 center/cover}
+.tt{display:flex;flex-direction:column;min-width:0;flex:1}
+.tt b,.tt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.tt span{color:#9a9aae;font-size:13px}
+.mini{padding-left:20px;display:grid;gap:4px;color:#c9c9d6;font-size:14px}
+.trk{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.td{color:#7d7d92;font-size:13px;font-variant-numeric:tabular-nums}
+.qnow{background:#0d0d12;border-radius:14px;padding:12px 14px;box-shadow:inset 0 0 0 1px #2c5a3c}
+.qnow .ti{width:56px;height:56px}
+.qlist{display:grid;grid-template-columns:24px 1fr;gap:8px 10px;align-items:center}
+.qn{color:#7d7d92;font-weight:700;text-align:right;font-size:13px}
 </style>
 </head>
 <body>
@@ -120,11 +164,12 @@ async function challenge(v){
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
   return btoa(String.fromCharCode(...new Uint8Array(d))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
-async function spLogin(cid){
+const MODE_SCOPES = {setup:SP_SCOPES, dash:'user-read-playback-state user-read-currently-playing', pro:'user-read-recently-played user-top-read'};
+async function spLogin(cid, mode = 'setup'){
   const ver = rand(64);
-  store.set('np_ver', ver); store.set('np_cid', cid);
+  store.set('np_ver', ver); store.set('np_cid', cid); store.set('np_mode', mode);
   const p = new URLSearchParams({client_id:cid, response_type:'code', redirect_uri:REDIRECT,
-    code_challenge_method:'S256', code_challenge:await challenge(ver), scope:SP_SCOPES});
+    code_challenge_method:'S256', code_challenge:await challenge(ver), scope:MODE_SCOPES[mode]});
   location.href = 'https://accounts.spotify.com/authorize?' + p;
 }
 async function spToken(body){
@@ -166,7 +211,7 @@ function showSetup(err){
   const secure = window.isSecureContext && location.protocol.startsWith('http');
   const prev = store.json('np_setup');
   $('#setup').innerHTML = `
-    <h1><img src="assets/logo.svg" alt="">Queue<b>Beat</b></h1>
+    <h1><img src="assets/logo.svg" alt=""><span>Queue<b>Beat</b></span></h1>
     <p>Affiche le son Spotify en cours sur ton live, avec les song requests par points de chaîne en option.</p>
     ${secure ? '' : `<div class="warn">⚠️ Cette page doit être ouverte en <b>https</b> (ex. via GitHub Pages), pas en fichier local, sinon les connexions ne marchent pas.</div>`}
     <div class="err" id="err"></div>
@@ -182,12 +227,30 @@ function showSetup(err){
   showErr(err);
 }
 
-function showDone(err){
+/* ================= TABLEAU DE BORD ================= */
+let dashTimer = null;
+const TABS = [['obs','📺 OBS & Twitch'],['queue','🎶 File d\'attente'],['pro','⭐ Pro']];
+const showDone = err => showDash('obs', err);
+
+function showDash(tab, err){
   const sp = store.json('np_setup');
   if(!sp) return showSetup(err);
+  clearInterval(dashTimer); dashTimer = null;
+  document.body.className = 'setup dash';
+  $('#setup').innerHTML = `
+    <h1><img src="assets/logo.svg" alt=""><span>Queue<b>Beat</b></span></h1>
+    <nav class="tabs">${TABS.map(([k,l]) => `<button class="${k===tab?'on':''}" onclick="showDash('${k}')">${l}</button>`).join('')}</nav>
+    <div class="err" id="err"></div>
+    <div id="tabc"></div>`;
+  showErr(err);
+  ({obs:renderObs, queue:renderQueue, pro:renderPro}[tab] || renderObs)($('#tabc'), sp);
+}
+
+/* ---------- Onglet OBS & Twitch ---------- */
+function renderObs(c, sp){
   const tw = store.json('np_tw');
   const o = store.json('np_opts') || {pos:'bl', hide:true, nox:false, max:10, chat:true};
-  document.body.className = 'setup';
+  const pk = store.get('np_pk');
 
   let twHtml;
   if(!tw){
@@ -216,9 +279,7 @@ function showDone(err){
       <button class="ghost" onclick="store.del('np_tw');showDone()">Déconnecter Twitch</button>`;
   }
 
-  $('#setup').innerHTML = `
-    <h1><img src="assets/logo.svg" alt="">Spotify connecté ✅</h1>
-    <div class="err" id="err"></div>
+  c.innerHTML = `
     <h2>🟣 Song requests <b>Twitch</b> <span class="small">(optionnel)</span></h2>
     ${twHtml}
     <h2>📺 Lien pour OBS</h2>
@@ -227,14 +288,14 @@ function showDone(err){
       <label><input type="checkbox" id="hide" ${o.hide?'checked':''}> Cacher quand c'est en pause</label>
     </div>
     <div class="row"><input type="text" readonly id="url"><button onclick="copy('url',this)">Copier</button></div>
+    ${pk && tw && tw.rid ? `<p class="small">⭐ Ta clé Pro est incluse : les song requests apparaissent dans tes stats.</p>` : ''}
     <ol>
       <li>Dans OBS : <b>Sources → + → Navigateur</b>.</li>
       <li>Colle le lien dans <b>URL</b>, largeur <b>500</b>, hauteur <b>220</b>.</li>
       <li>Lance un son sur Spotify : l'overlay glisse tout seul à l'écran.</li>
     </ol>
     <div class="warn">🔒 Ce lien contient tes connexions Spotify et Twitch : ne le montre jamais en live et ne le partage pas. Si tu changes une option ici, recopie le lien dans OBS.</div>
-    <p class="small"><a href="#" onclick="if(confirm('Tout effacer et recommencer ?')){['np_setup','np_tw','np_opts'].forEach(store.del);showSetup()}return false">Tout réinitialiser</a></p>`;
-  showErr(err);
+    <p class="small"><a href="#" onclick="if(confirm('Tout effacer et recommencer ?')){['np_setup','np_tw','np_opts','np_dash','np_pk'].forEach(store.del);showSetup()}return false">Tout réinitialiser</a></p>`;
 
   const upd = () => {
     const g = id => $('#'+id);
@@ -244,7 +305,7 @@ function showDone(err){
     let u = REDIRECT + '#cid=' + encodeURIComponent(sp.cid) + '&rt=' + encodeURIComponent(sp.rt) + '&pos=' + o.pos + (o.hide ? '&hide=1' : '');
     if(tw && tw.rid){
       u += '&tcid=' + encodeURIComponent(tw.tcid) + '&tt=' + encodeURIComponent(tw.tt) + '&uid=' + tw.uid + '&rid=' + tw.rid
-        + (o.nox ? '&nox=1' : '') + '&max=' + o.max + (o.chat ? '&chat=1' : '');
+        + (o.nox ? '&nox=1' : '') + '&max=' + o.max + (o.chat ? '&chat=1' : '') + (pk ? '&pk=' + pk : '');
     }
     g('url').value = u;
   };
@@ -264,16 +325,199 @@ function showDone(err){
   };
 }
 
+/* ---------- Onglet File d'attente ---------- */
+const dash = {at:null, exp:0};
+async function dashSp(path){
+  const d = store.json('np_dash');
+  if(!d) throw new Error('nolink');
+  if(!dash.at || Date.now() > dash.exp){
+    const j = await spToken({grant_type:'refresh_token', refresh_token:d.rt, client_id:d.cid}).catch(() => null);
+    if(!j){ store.del('np_dash'); throw new Error('nolink'); }
+    dash.at = j.access_token; dash.exp = Date.now() + (j.expires_in - 60) * 1000;
+    if(j.refresh_token){ d.rt = j.refresh_token; store.put('np_dash', d); }
+  }
+  const r = await fetch('https://api.spotify.com/v1' + path, {headers:{Authorization:'Bearer ' + dash.at}});
+  if(r.status === 401){ dash.at = null; throw new Error('retry'); }
+  if(r.status === 204) return null;
+  if(!r.ok) throw new Error('Spotify ' + r.status);
+  return r.json();
+}
+const trackRow = (t, extra = '') => {
+  const img = t && ((t.album && t.album.images) || t.images || [])[2] || ((t.album && t.album.images) || t.images || [])[0];
+  const who = t.artists ? t.artists.map(a => a.name).join(', ') : (t.show ? t.show.name : '');
+  return `<div class="trk"><div class="ti" style="${img ? `background-image:url('${esc(img.url)}')` : ''}"></div>
+    <div class="tt"><b>${esc(t.name)}</b><span>${esc(who)}</span></div>${extra}<span class="td">${fmt(t.duration_ms || 0)}</span></div>`;
+};
+function renderQueue(c, sp){
+  if(!store.json('np_dash')){
+    c.innerHTML = `
+      <h2>🎶 File d'attente</h2>
+      <p>Vois en direct le son en cours et tout ce qui arrive ensuite dans ta file Spotify, song requests comprises.</p>
+      <p class="small">Cette page a besoin de sa propre connexion Spotify (en lecture seule), séparée de celle d'OBS.</p>
+      <div class="row"><button onclick="spLogin(store.json('np_setup').cid,'dash')">Afficher ma file d'attente</button></div>`;
+    return;
+  }
+  c.innerHTML = `<h2>🎶 File d'attente <span class="small" id="qupd"></span></h2><div id="qbox"><p class="small">Chargement…</p></div>
+    <p class="small" style="margin-top:14px"><a href="#" onclick="store.del('np_dash');showDash('queue');return false">Déconnecter cette page de Spotify</a></p>`;
+  let reqMap = {}, reqAt = 0;
+  const load = async () => {
+    try{
+      if(store.get('np_pk') && Date.now() - reqAt > 30000){
+        reqAt = Date.now();
+        await api('stats.php?range=today').then(s => { reqMap = {}; (s.requests.recent || []).forEach(r => { if(r.track_id && !reqMap[r.track_id]) reqMap[r.track_id] = r.viewer; }); }).catch(() => {});
+      }
+      let j;
+      try{ j = await dashSp('/me/player/queue'); }catch(e){ if(e.message === 'retry') j = await dashSp('/me/player/queue'); else throw e; }
+      const box = $('#qbox'); if(!box) return;
+      const tag = t => reqMap[t.id] ? `<span class="tag">🎟️ ${esc(reqMap[t.id])}</span>` : '';
+      if(!j || !j.currently_playing){ box.innerHTML = `<div class="empty">Rien en lecture pour l'instant. Lance un son sur Spotify 🎧</div>`; }
+      else{
+        const seen = new Set(), list = (j.queue || []).filter(t => t && !seen.has(t.id) && seen.add(t.id)).slice(0, 20);
+        box.innerHTML = `<div class="qnow"><div class="small">EN COURS</div>${trackRow(j.currently_playing, tag(j.currently_playing))}</div>
+          <div class="small" style="margin:14px 0 6px">À SUIVRE</div>
+          ${list.length ? `<div class="qlist">${list.map((t,i) => `<div class="qn">${i+1}</div>${trackRow(t, tag(t))}`).join('')}</div>` : `<div class="empty">La file est vide.</div>`}
+          <p class="small" style="margin-top:8px">Spotify ne montre que les ~20 prochains sons, et mélange file d'attente et suite de la playlist.</p>`;
+      }
+      const u = $('#qupd'); if(u) u.textContent = '· mis à jour ' + new Date().toLocaleTimeString('fr-FR');
+    }catch(e){
+      if(e.message === 'nolink') return showDash('queue');
+      const box = $('#qbox'); if(box) box.innerHTML = `<div class="empty">Impossible de lire la file (${esc(e.message)}).</div>`;
+    }
+  };
+  load(); dashTimer = setInterval(load, 5000);
+}
+
+/* ---------- Onglet Pro ---------- */
+async function api(path, body){
+  const r = await fetch('api/' + path, {method: body ? 'POST' : 'GET', credentials:'same-origin',
+    headers: body ? {'Content-Type':'application/json', 'X-QueueBeat':'1'} : {}, body: body ? JSON.stringify(body) : undefined});
+  let j = {}; try{ j = await r.json(); }catch(e){}
+  if(!r.ok){ const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+const fmtMin = m => { m = Math.round(m); const hh = Math.floor(m/60); return hh ? `${hh} h ${String(m%60).padStart(2,'0')}` : `${m} min`; };
+const ago = t => { const s = Math.round(Date.now()/1000 - t); return s < 90 ? "à l'instant" : s < 3600 ? `il y a ${Math.round(s/60)} min` : `il y a ${Math.round(s/3600)} h`; };
+function bars(vals, labels, every = 1, W = 760){
+  const H = 170, n = vals.length, max = Math.max(1, ...vals), bw = W / n;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H + 22}" preserveAspectRatio="none">
+    <defs><linearGradient id="bg1" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#22e07a"/><stop offset="1" stop-color="#a970ff"/></linearGradient></defs>
+    ${vals.map((v,i) => { const bh = Math.max(v ? 3 : 0, v / max * H); return `<rect x="${i*bw + bw*.15}" y="${H - bh}" width="${bw*.7}" height="${bh}" rx="${Math.min(6, bw*.3)}" fill="url(#bg1)"><title>${esc(labels[i])} : ${fmtMin(v)}</title></rect>`; }).join('')}
+    ${labels.map((l,i) => i % every ? '' : `<text x="${i*bw + bw/2}" y="${H + 16}" text-anchor="middle">${esc(l)}</text>`).join('')}
+  </svg>`;
+}
+const listItems = (arr, sub) => arr.length ? `<ol class="top">${arr.map(x => `<li><div class="ti" style="${x.image ? `background-image:url('${esc(x.image)}')` : ''}"></div><div class="tt"><b>${esc(x.name)}</b><span>${sub(x)}</span></div></li>`).join('')}</ol>` : `<div class="empty">Pas encore de données.</div>`;
+
+async function renderPro(c, sp){
+  c.innerHTML = `<p class="small">Chargement…</p>`;
+  let me;
+  try{ me = await api('me.php'); }
+  catch(e){
+    c.innerHTML = `<h2>⭐ QueueBeat Pro</h2><div class="empty">Le Pro n'est disponible que sur la page officielle :
+      <a href="https://www.rflh.fr/queuebeat/" target="_blank">rflh.fr/queuebeat</a>.</div>`;
+    return;
+  }
+  const perks = `<ul class="perks"><li>⏱️ Tes heures d'écoute : aujourd'hui, sur 7 jours, 30 jours ou depuis le début</li><li>🏆 Tes sons et artistes les plus joués</li><li>📊 Tes heures et jours d'écoute préférés</li><li>🎟️ Les stats de tes song requests : qui demande le plus, quels sons</li><li>🎶 Les song requests repérées dans ta file d'attente</li></ul>`;
+  if(!me.logged){
+    c.innerHTML = `<h2>⭐ QueueBeat <b>Pro</b> : gratuit pour les membres du Discord</h2>${perks}
+      ${me.configured === false ? `<div class="warn">La connexion Discord n'est pas encore configurée sur ce serveur.</div>` :
+      `<div class="row"><a class="btn discord" href="api/discord_login.php">Se connecter avec Discord</a></div>`}`;
+    return;
+  }
+  const head = `<div class="who">${me.user.avatar ? `<img src="${esc(me.user.avatar)}" alt="">` : ''}<b>${esc(me.user.name)}</b>
+    ${me.member ? '<span class="tag pro">PRO</span>' : ''}<span style="flex:1"></span><button class="ghost sm" id="lo">Se déconnecter</button></div>`;
+  if(!me.member){
+    store.del('np_pk');
+    c.innerHTML = `${head}<h2>Encore une étape</h2><p>Pour débloquer le Pro, rejoins le serveur Discord, puis revérifie.</p>${perks}
+      <div class="row">${me.invite ? `<a class="btn discord" href="${esc(me.invite)}" target="_blank">Rejoindre le serveur</a>` : ''}<a class="btn ghost" href="api/discord_login.php">J'ai rejoint, revérifier</a></div>`;
+  } else {
+    if(me.api_key) store.set('np_pk', me.api_key);
+    if(!me.spotify){
+      c.innerHTML = `${head}<h2>🎉 Tu as le Pro !</h2><p>Dernière étape : autorise QueueBeat à lire ton historique Spotify pour calculer tes stats.</p>
+        <p class="small">Le serveur enregistre les sons que tu écoutes (titre, artiste, heure) toutes les heures. Tu peux tout supprimer quand tu veux.</p>
+        <div class="row"><button onclick="spLogin(store.json('np_setup').cid,'pro')">Lier Spotify pour mes stats</button></div>
+        <p class="small">⚠️ Recopie ton lien OBS (onglet OBS & Twitch) : il contient maintenant ta clé Pro pour enregistrer tes song requests.</p>`;
+    } else {
+      c.innerHTML = `${head}<div id="stats"></div>`;
+      loadStats('7d');
+    }
+  }
+  $('#lo').onclick = async () => { await api('logout.php', {}).catch(() => {}); store.del('np_pk'); showDash('pro'); };
+}
+
+async function loadStats(range){
+  const box = $('#stats'); if(!box) return;
+  const R = [['today',"Aujourd'hui"],['7d','7 jours'],['30d','30 jours'],['all','Tout']];
+  box.innerHTML = `<div class="rng">${R.map(([k,l]) => `<button class="${k===range?'on':''}" onclick="loadStats('${k}')">${l}</button>`).join('')}</div><p class="small">Chargement des stats…</p>`;
+  let s;
+  try{ s = await api('stats.php?range=' + range); }
+  catch(e){ box.innerHTML += `<div class="empty">Erreur : ${esc(e.message)}</div>`; return; }
+  const every = s.series.length > 14 ? Math.ceil(s.series.length / 10) : 1;
+  const days = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+  const rq = s.requests;
+  box.innerHTML = `
+    <div class="rng">${R.map(([k,l]) => `<button class="${k===range?'on':''}" onclick="loadStats('${k}')">${l}</button>`).join('')}</div>
+    <div class="cards">
+      <div class="card"><span>Temps d'écoute</span><b>${fmtMin(s.total_min)}</b></div>
+      <div class="card"><span>Écoutes</span><b>${s.plays}</b></div>
+      <div class="card"><span>Sons différents</span><b>${s.unique_tracks}</b></div>
+      <div class="card"><span>Artistes</span><b>${s.unique_artists}</b></div>
+    </div>
+    ${s.plays ? `
+    <h3>${range === 'today' ? "Écoute heure par heure" : range === 'all' ? 'Écoute par mois' : 'Écoute par jour'}</h3>
+    ${bars(s.series.map(x => x.min), s.series.map(x => x.label), every)}
+    <div class="two">
+      <div><h3>🏆 Sons les plus joués</h3>${listItems(s.top_tracks, x => `${esc(x.artists)} · <b>${x.count}×</b>`)}</div>
+      <div><h3>🎤 Artistes les plus joués</h3>${listItems(s.top_artists, x => `<b>${x.count} écoutes</b> · ${fmtMin(x.min)}`)}</div>
+    </div>
+    <div class="two">
+      <div><h3>🕐 Heures préférées</h3>${bars(s.hours, s.hours.map((_,i) => i + 'h'), 3, 370)}</div>
+      <div><h3>📅 Jours préférés</h3>${bars(s.weekdays, days, 1, 370)}</div>
+    </div>` : `<div class="empty">Pas encore d'écoutes sur cette période. Les nouveaux sons arrivent toutes les heures (et à chaque visite ici).</div>`}
+    <h3>🎟️ Song requests</h3>
+    ${rq.total ? `<div class="cards"><div class="card"><span>Requests</span><b>${rq.total}</b></div><div class="card"><span>Viewers différents</span><b>${rq.viewers.length}${rq.viewers.length >= 10 ? '+' : ''}</b></div></div>
+    <div class="two">
+      <div><h4>Top viewers</h4><ol class="mini">${rq.viewers.map(v => `<li><b>${esc(v.name)}</b> · ${v.count}</li>`).join('')}</ol></div>
+      <div><h4>Sons les plus demandés</h4><ol class="mini">${rq.tracks.map(t => `<li><b>${esc(t.name)}</b> · ${esc(t.artists)} · ${t.count}×</li>`).join('')}</ol></div>
+    </div>` : `<div class="empty">Aucune song request enregistrée sur cette période. Vérifie que ton lien OBS contient ta clé Pro (onglet OBS & Twitch).</div>`}
+    ${s.recent.length ? `<h3>🕘 Écoutés récemment</h3>${listItems(s.recent.slice(0, 10).map(r => ({...r})), x => `${esc(x.artists)} · ${new Date(x.at).toLocaleString('fr-FR', {weekday:'short', hour:'2-digit', minute:'2-digit'})}`)}` : ''}
+    <h3>🌍 D'après Spotify</h3>
+    <div class="rng" id="toprng">${[['short_term','4 semaines'],['medium_term','6 mois'],['long_term','Depuis toujours']].map(([k,l]) => `<button data-r="${k}">${l}</button>`).join('')}</div>
+    <div id="top"></div>
+    <p class="small" style="margin-top:22px">Synchronisé ${s.synced_at ? ago(s.synced_at) : 'jamais'}${s.since_first ? ' · stats depuis le ' + new Date(s.since_first).toLocaleDateString('fr-FR') : ''}.
+      Le temps d'écoute est estimé avec la durée des sons ; Spotify ne compte que les sons écoutés au moins 30 secondes.</p>
+    <div class="row"><button class="ghost sm" id="unl">Délier Spotify</button><button class="ghost sm danger" id="del">Supprimer toutes mes données</button></div>`;
+
+  const loadTop = async r => {
+    document.querySelectorAll('#toprng button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
+    const t = $('#top'); t.innerHTML = '<p class="small">Chargement…</p>';
+    try{
+      const d = await api('top.php?range=' + r);
+      t.innerHTML = `<div class="two"><div><h4>Sons</h4>${listItems(d.tracks, x => esc(x.artists))}</div><div><h4>Artistes</h4>${listItems(d.artists, () => '')}</div></div>`;
+    }catch(e){ t.innerHTML = `<div class="empty">Indisponible (${esc(e.message)}).</div>`; }
+  };
+  document.querySelectorAll('#toprng button').forEach(b => b.onclick = () => loadTop(b.dataset.r));
+  loadTop('short_term');
+  $('#unl').onclick = async () => { if(confirm("Délier Spotify ? Tes stats déjà enregistrées sont gardées, mais plus rien de nouveau n'arrivera.")){ await api('spotify_unlink.php', {}).catch(()=>{}); showDash('pro'); } };
+  $('#del').onclick = async () => { if(confirm('Supprimer ton compte QueueBeat Pro et TOUTES tes stats ? Impossible à annuler.')){ await api('delete.php', {}).catch(()=>{}); store.del('np_pk'); showDash('pro'); } };
+}
+
 async function finishSpotify(){
-  const cid = store.get('np_cid'), ver = store.get('np_ver');
+  const cid = store.get('np_cid'), ver = store.get('np_ver'), mode = store.get('np_mode') || 'setup';
   history.replaceState(null, '', REDIRECT);
-  if(q.get('error')) return showSetup('Connexion Spotify refusée : ' + q.get('error'));
+  const back = mode === 'setup' ? showSetup : (m => showDash(mode === 'dash' ? 'queue' : 'pro', m));
+  if(q.get('error')) return back('Connexion Spotify refusée : ' + q.get('error'));
   try{
+    if(mode === 'pro'){
+      const r = await api('spotify_link.php', {code:q.get('code'), verifier:ver, client_id:cid, redirect_uri:REDIRECT});
+      store.del('np_ver');
+      return showDash('pro', null);
+    }
     const j = await spToken({grant_type:'authorization_code', code:q.get('code'), redirect_uri:REDIRECT, client_id:cid, code_verifier:ver});
     store.del('np_ver');
+    if(mode === 'dash'){ store.put('np_dash', {cid, rt:j.refresh_token}); return showDash('queue'); }
     store.put('np_setup', {cid, rt:j.refresh_token});
-    showDone();
-  }catch(e){ showSetup('Erreur Spotify : ' + e.message); }
+    showDash('obs');
+  }catch(e){ back('Erreur Spotify : ' + e.message); }
 }
 
 async function finishTwitch(){
@@ -414,6 +658,7 @@ async function poll(){
 /* --- Song requests --- */
 const TCID = h.get('tcid'), TT = h.get('tt'), UID = h.get('uid'), RID = h.get('rid');
 const NOX = h.get('nox') === '1', MAX = +(h.get('max') || 0), CHAT = h.get('chat') === '1';
+const PK = h.get('pk');
 const tw = (m, p, b) => twApi(TCID, TT, m, p, b);
 
 async function findTrack(input){
@@ -453,6 +698,9 @@ async function onRedeem(ev){
     await setStatus(ev, 'FULFILLED');
     toast(`🎵 <b>${esc(user)}</b>&nbsp;a ajouté&nbsp;<span>${esc(label)}</span>`);
     chat(`🎵 @${user} a ajouté « ${label} » à la file !`);
+    if(PK) fetch('api/log_request.php', {method:'POST', headers:{'Content-Type':'application/json', 'X-QueueBeat':'1'},
+      body:JSON.stringify({key:PK, viewer:user, track:{id:track.id, name:track.name, artists:track.artists.map(a => a.name).join(', '),
+        image:(track.album?.images?.[1] || track.album?.images?.[0] || {}).url}})}).catch(() => {});
   }catch(e){
     await setStatus(ev, 'CANCELED');
     chat(`❌ @${user} ta demande n'a pas marché (${e.message}), tes points sont remboursés.`);
@@ -499,6 +747,11 @@ async function startRequests(){
 const state = h.get('state') || q.get('state') || '';
 if(state.startsWith('tw')) finishTwitch();
 else if(q.get('code') || q.get('error')) finishSpotify();
+else if(h.get('tab')){
+  const t = h.get('tab'), e = h.get('err');
+  history.replaceState(null, '', REDIRECT);
+  showDash(t, e ? 'Connexion Discord échouée, réessaie.' : null);
+}
 else if(h.get('demo')){
   document.body.className = 'overlay'; place(); tick();
   const demo = {demo:true, is_playing:true, progress_ms:42000, item:{uri:'demo', name:'Titre super long pour tester le défilement automatique', artists:[{name:'rafael_mmix'},{name:'Claude'}], duration_ms:198000}};
