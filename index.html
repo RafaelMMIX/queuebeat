@@ -41,6 +41,17 @@ body.overlay #np{display:flex}
 .fill{height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
 .times{display:flex;justify-content:space-between;font-size:11px;opacity:.6;font-variant-numeric:tabular-nums}
 
+/* thème Bulles (comme TalkBox) */
+[data-theme=bulles] #np{background:rgba(18,18,28,.88);backdrop-filter:none;border-radius:28px 28px 28px 8px;border-left:6px solid var(--accent);font-family:'Nunito',system-ui,sans-serif;box-shadow:0 12px 34px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.06)}
+[data-theme=bulles] #np .bg{opacity:.16}
+[data-theme=bulles] .cover{border-radius:18px 18px 18px 5px}
+[data-theme=bulles] .title{font-weight:900}
+[data-theme=bulles] .label{font-weight:900}
+[data-theme=bulles] #toast{background:rgba(18,18,28,.9);backdrop-filter:none;border-left:5px solid var(--accent);font-family:'Nunito',system-ui,sans-serif;font-weight:800}
+.pz-wrap{margin:12px 0 4px;padding:10px 14px;border-radius:14px;box-shadow:0 0 0 1px #262633}
+.pz-wrap summary{cursor:pointer;font-weight:700}
+.pz-wrap .pz{margin-top:12px}
+
 /* toast song request */
 #toast{position:fixed;left:20px;bottom:152px;max-width:460px;display:none;align-items:center;gap:10px;padding:9px 16px;border-radius:999px;
   background:rgba(14,14,20,.82);backdrop-filter:blur(12px);box-shadow:0 6px 24px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.1);
@@ -139,6 +150,8 @@ body.dash #setup{max-width:900px}
 <!-- SETUP -->
 <div id="setup"></div>
 
+<script src="assets/perso.js" data-cartes="#np, #toast" data-textes="#np, #toast"></script>
+<script src="assets/perso-ui.js"></script>
 <script>
 const SP_SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
 const TW_SCOPES = 'channel:manage:redemptions user:write:chat';
@@ -285,8 +298,10 @@ function renderObs(c, sp){
     <h2>📺 Lien pour OBS</h2>
     <div class="row" style="gap:16px">
       <label>Position <select id="pos">${[['bl','Bas gauche'],['br','Bas droite'],['tl','Haut gauche'],['tr','Haut droite']].map(([v,l])=>`<option value="${v}" ${o.pos===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label>Thème <select id="th"><option value="" ${!o.th?'selected':''}>Verre</option><option value="bulles" ${o.th==='bulles'?'selected':''}>Bulles</option></select></label>
       <label><input type="checkbox" id="hide" ${o.hide?'checked':''}> Cacher quand c'est en pause</label>
     </div>
+    <details class="pz-wrap"><summary>🎨 Personnaliser (option) : police, couleurs, arrondi, bordure, ombre</summary><div id="pzqb"></div></details>
     <div class="row"><input type="text" readonly id="url"><button onclick="copy('url',this)">Copier</button></div>
     ${pk && tw && tw.rid ? `<p class="small">⭐ Ta clé Pro est incluse : les song requests apparaissent dans tes stats.</p>` : ''}
     <ol>
@@ -299,17 +314,19 @@ function renderObs(c, sp){
 
   const upd = () => {
     const g = id => $('#'+id);
-    o.pos = g('pos').value; o.hide = g('hide').checked;
+    o.pos = g('pos').value; o.hide = g('hide').checked; o.th = g('th').value;
     if(g('nox')){ o.nox = g('nox').checked; o.max = +g('max').value; o.chat = g('chat').checked; }
     store.put('np_opts', o);
-    let u = REDIRECT + '#cid=' + encodeURIComponent(sp.cid) + '&rt=' + encodeURIComponent(sp.rt) + '&pos=' + o.pos + (o.hide ? '&hide=1' : '');
+    let u = REDIRECT + '#cid=' + encodeURIComponent(sp.cid) + '&rt=' + encodeURIComponent(sp.rt) + '&pos=' + o.pos + (o.hide ? '&hide=1' : '') + (o.th ? '&th=' + o.th : '')
+      + (window.Perso ? Perso.params().map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join('') : '');
     if(tw && tw.rid){
       u += '&tcid=' + encodeURIComponent(tw.tcid) + '&tt=' + encodeURIComponent(tw.tt) + '&uid=' + tw.uid + '&rid=' + tw.rid
         + (o.nox ? '&nox=1' : '') + '&max=' + o.max + (o.chat ? '&chat=1' : '') + (pk ? '&pk=' + pk : '');
     }
     g('url').value = u;
   };
-  ['pos','hide','nox','max','chat'].forEach(id => { const e = $('#'+id); if(e) e.onchange = upd; });
+  ['pos','hide','nox','max','chat','th'].forEach(id => { const e = $('#'+id); if(e) e.onchange = upd; });
+  if(window.Perso && $('#pzqb')) Perso.monter($('#pzqb'), { cle: 'queuebeat', accent: () => '#1ed760', changer: () => upd() });
   upd();
 
   const mk = $('#mk');
@@ -539,6 +556,12 @@ async function finishTwitch(){
 /* ================= OVERLAY ================= */
 const el = $('#np'), cover = $('.cover'), bg = $('.bg'), fill = $('.fill'), toastEl = $('#toast');
 const POS = h.get('pos') || 'bl', HIDE = h.get('hide') === '1';
+if(h.get('th') === 'bulles'){
+  document.documentElement.dataset.theme = 'bulles';
+  const f = document.createElement('link'); f.rel = 'stylesheet';
+  f.href = 'https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap';
+  document.head.appendChild(f);
+}
 let cur = null, prog = 0, dur = 0, stamp = 0, playing = false;
 const requested = {}; // uri -> pseudo
 
